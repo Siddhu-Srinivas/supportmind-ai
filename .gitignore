@@ -1,0 +1,27 @@
+# Environments & secrets
+.env
+.env.*
+!.env.example
+.vercel/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Runtime local fallback store & logs
+data/local_memory_store.json
+*.log
+.DS_Store
+Thumbs.db

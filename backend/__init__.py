@@ -1,0 +1,1 @@
+"""SupportMind FastAPI backend package."""

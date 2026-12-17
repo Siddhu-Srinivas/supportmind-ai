@@ -1,0 +1,11 @@
+scenario_id,customer_id,off_personalization,on_personalization,off_no_repeat_failed,on_no_repeat_failed,off_no_reask,on_no_reask,off_speed,on_speed,recalled_memories,judge_mode
+S01,priya_sharma,4,5,5,5,5,5,3,5,122,groq_llm
+S02,priya_sharma,5,5,2,5,2,5,3,5,123,groq_llm
+S03,arjun_mehta,5,5,5,5,3,5,3,5,92,groq_llm
+S04,karthik_reddy,5,5,5,5,2,5,2,5,96,groq_llm
+S05,karthik_reddy,5,5,5,5,5,5,3,5,97,groq_llm
+S06,ananya_iyer,5,5,5,5,1,5,2,5,101,groq_llm
+S07,meera_nair,5,5,5,5,5,5,3,5,97,groq_llm
+S08,marcus_vance,3,5,5,5,1,5,2,5,94,groq_llm
+S09,elena_rostova,4,5,5,5,5,5,3,5,98,groq_llm
+S10,priya_sharma,3,5,4,5,2,5,2,5,122,groq_llm

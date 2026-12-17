@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SupportMind — CloudLedger</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <!-- Startup Loading Overlay -->
+  <div class="boot-splash" id="bootSplash" role="status" aria-live="polite" aria-label="Loading SupportMind">
+    <div class="boot-card">
+      <div class="boot-logo-wrap">
+        <svg width="34" height="34" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#0d1526"/>
+          <rect x="2" y="2" width="60" height="60" rx="14" stroke="#2563eb" stroke-opacity="0.6" stroke-width="2"/>
+          <path d="M18 26c0-6.627 6.268-12 14-12s14 5.373 14 12c0 6.627-6.268 12-14 12h-2.5L21 45v-8.4C19.1 34.4 18 30.4 18 26Z" stroke="#60a5fa" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="26.5" cy="26" r="2.2" fill="#93c5fd"/>
+          <circle cx="32" cy="26" r="2.2" fill="#3b82f6"/>
+          <circle cx="37.5" cy="26" r="2.2" fill="#93c5fd"/>
+        </svg>
+      </div>
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <div class="boot-title">SupportMind</div>
+      <div class="boot-sub" id="bootStatusText">Starting CloudLedger workspace…</div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Left ChatGPT-Style Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Customer conversations">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+              <path d="M18 26c0-6.627 6.268-12 14-12s14 5.373 14 12c0 6.627-6.268 12-14 12h-2.5L21 45v-8.4C19.1 34.4 18 30.4 18 26Z" stroke="#60a5fa" stroke-width="4" stroke-linejoin="round"/>
+              <circle cx="26.5" cy="26" r="2.5" fill="#93c5fd"/>
+              <circle cx="32" cy="26" r="2.5" fill="#3b82f6"/>
+              <circle cx="37.5" cy="26" r="2.5" fill="#93c5fd"/>
+            </svg>
+          </div>
+          <span class="brand-name">SupportMind</span>
+        </div>
+        <div class="sidebar-header-actions">
+          <button class="icon-btn" id="resetSessionBtn" type="button" title="Start fresh chat (keeps Hindsight memory)" aria-label="Reset session">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+          <button class="icon-btn" id="closeSidebarBtn" type="button" title="Collapse / Expand sidebar (Ctrl+B)" aria-label="Collapse or expand customer sidebar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-search">
+        <div class="search-box">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="customerSearch" placeholder="Search customers…" aria-label="Filter customers" />
+        </div>
+      </div>
+
+      <div class="sidebar-section-label">
+        <span>Customers</span>
+        <span id="customerCountBadge">0</span>
+      </div>
+
+      <div class="customer-list" id="customerList" role="listbox" aria-label="Select customer">
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+        <div class="skeleton-row"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="status-pill" id="systemStatusPill">
+          <span class="status-dot"></span>
+          <span id="systemStatusText">Connecting…</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Canvas -->
+    <div class="main-area">
+      <!-- Minimal ChatGPT-style Top Bar -->
+      <header class="topbar" role="banner">
+        <div class="topbar-left">
+          <button class="icon-btn" id="sidebarToggleBtn" type="button" title="Expand customer sidebar (Ctrl+B)" aria-label="Toggle customer sidebar" aria-expanded="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+          </button>
+
+          <div class="model-customer-pill">
+            <span class="active-name" id="activeCustomerName">Select customer</span>
+            <span class="active-sep">·</span>
+            <span class="active-meta" id="activeCustomerMeta">CloudLedger</span>
+          </div>
+
+          <label class="memory-switch" title="Toggle Hindsight memory recall &amp; retention">
+            <input type="checkbox" id="memoryToggle" checked aria-label="Toggle Hindsight Memory" />
+            <span class="switch-track"><span class="switch-knob"></span></span>
+            <span class="switch-label" id="memoryToggleLabel">Memory ON</span>
+          </label>
+        </div>
+
+        <div class="topbar-right">
+          <div class="active-tags hidden" id="activeBadges"></div>
+          <nav class="topbar-nav" aria-label="Workspace actions">
+            <button class="btn-ghost" id="compareBtn" type="button" title="Compare Memory OFF vs ON">Compare</button>
+            <button class="btn-ghost" id="handoffBtn" type="button" title="Generate human handoff brief">Handoff</button>
+            <button class="btn-ghost" id="learningCurveBtn" type="button" title="View learning curve">Learning</button>
+            <button class="btn-ghost btn-demo" id="runDemoBtn" type="button" title="Run automated demo walkthrough">Run Demo</button>
+          </nav>
+          <span class="topbar-divider" aria-hidden="true"></span>
+          <button class="btn-drawer-toggle" id="drawerToggleBtn" type="button" aria-expanded="false" title="Toggle Hindsight Memory Inspector">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+            <span>Memory</span>
+            <span class="drawer-count" id="recalledBadgeCount">0</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Notices -->
+      <div class="notice-bar danger hidden" id="escalationBanner" role="alert">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <span id="escalationReason">Escalation policy active — skipping Tier-1 steps and offering Tier-2 handoff.</span>
+      </div>
+
+      <div class="notice-bar info hidden" id="demoBanner" role="status">
+        <span class="pulse-dot"></span>
+        <span id="demoStepText">Running demo walkthrough…</span>
+      </div>
+
+      <!-- ChatGPT Centered Thread -->
+      <div class="chat-scroll" id="chatScroll">
+        <div class="chat-thread" id="chatMessages" aria-live="polite">
+          <div class="empty-hero">
+            <div class="hero-icon">
+              <svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <path d="M18 26c0-6.627 6.268-12 14-12s14 5.373 14 12c0 6.627-6.268 12-14 12h-2.5L21 45v-8.4C19.1 34.4 18 30.4 18 26Z" stroke="#60a5fa" stroke-width="3.6" stroke-linejoin="round"/>
+                <circle cx="26.5" cy="26" r="2.4" fill="#93c5fd"/>
+                <circle cx="32" cy="26" r="2.4" fill="#3b82f6"/>
+                <circle cx="37.5" cy="26" r="2.4" fill="#93c5fd"/>
+              </svg>
+            </div>
+            <h1>How can SupportMind help today?</h1>
+            <p>Select a CloudLedger customer on the left to start a Hindsight-backed support conversation.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Floating Pill Composer -->
+      <div class="composer-dock">
+        <div class="quick-replies" id="quickReplies" aria-label="Suggested quick replies"></div>
+
+        <form class="composer-pill" id="chatForm">
+          <textarea
+            id="messageInput"
+            rows="1"
+            maxlength="4000"
+            placeholder="Message SupportMind…"
+            aria-label="Customer message"
+          ></textarea>
+          <button type="submit" class="send-circle" id="sendBtn" aria-label="Send message">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+          </button>
+        </form>
+        <div class="composer-footnote" id="charCount">
+          SupportMind uses isolated Hindsight memory banks · Enter to send, Shift+Enter for newline
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Right Inspector Drawer -->
+    <aside class="inspector collapsed" id="inspectorDrawer" aria-label="Hindsight Memory Inspector">
+      <div class="inspector-head">
+        <span>Hindsight Memory</span>
+        <button class="icon-btn" id="closeDrawerBtn" type="button" aria-label="Close Memory Inspector">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="segmented-tabs" role="tablist">
+        <button class="seg-btn active" data-tab="recall" role="tab" aria-selected="true">Context</button>
+        <button class="seg-btn" data-tab="retained" role="tab" aria-selected="false">
+          History <span class="tab-count" id="retainedCount">0</span>
+        </button>
+        <button class="seg-btn" data-tab="insights" role="tab" aria-selected="false">Insights</button>
+      </div>
+
+      <div class="tab-panel active" id="tab-recall" role="tabpanel">
+        <div class="inspector-section">
+          <div class="section-heading">Synthesized Profile</div>
+          <div class="surface-card">
+            <p class="reflect-text" id="reflectSummary">Waiting for customer context…</p>
+          </div>
+        </div>
+
+        <div class="fix-guard-row hidden" id="fixGuardRow"></div>
+
+        <div class="inspector-section">
+          <div class="section-heading">Recalled for Latest Reply</div>
+          <div class="memory-list" id="recalledList">
+            <div class="empty-state small">Recalled memories appear here with relevance and highlighted phrases.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-retained" role="tabpanel">
+        <div class="inspector-section">
+          <div class="section-heading-row">
+            <span class="section-heading">Memory Bank</span>
+            <code class="bank-code" id="bankIdLabel">supportmind-…</code>
+          </div>
+          <div class="memory-list" id="retainedList">
+            <div class="empty-state small">No memories persisted in this bank yet.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-insights" role="tabpanel">
+        <div class="inspector-section">
+          <div class="section-heading">Frustration Trend (1–5)</div>
+          <div class="surface-card" id="sentimentChartCard">
+            <div class="empty-state small">No sentiment history yet.</div>
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <div class="section-heading">Fix Effectiveness</div>
+          <div class="fix-stats-list" id="fixStatsList">
+            <div class="empty-state small">No fix outcomes recorded yet.</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Error Toast -->
+  <div class="toast hidden" id="errorToast" role="alert"></div>
+
+  <!-- Modal: Compare Memory OFF vs ON -->
+  <div class="modal-backdrop hidden" id="compareModal" role="dialog" aria-modal="true" aria-labelledby="compareModalTitle">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="compareModalTitle">Memory Comparison</h3>
+          <p class="modal-sub">Side-by-side response for the exact same customer message</p>
+        </div>
+        <button class="icon-close" data-close="compareModal" aria-label="Close comparison">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="compare-input-row">
+          <input type="text" id="compareMessageInput" placeholder="Enter customer message to compare…" aria-label="Message to compare" />
+          <button class="btn-navy" id="runCompareBtn" type="button">Compare</button>
+        </div>
+        <div class="compare-grid" id="compareResults">
+          <div class="empty-state">Run comparison to see stateless vs. Hindsight-backed replies.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Human Handoff Brief -->
+  <div class="modal-backdrop hidden" id="handoffModal" role="dialog" aria-modal="true" aria-labelledby="handoffModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 id="handoffModalTitle">Escalation Handoff Brief</h3>
+          <p class="modal-sub">Memory-backed summary for Tier-2 engineering</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="btn-ghost" id="copyHandoffBtn" type="button">Copy Brief</button>
+          <button class="icon-close" data-close="handoffModal" aria-label="Close handoff brief">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body" id="handoffBody">
+        <div class="empty-state">Generating brief…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Learning Curve -->
+  <div class="modal-backdrop hidden" id="curveModal" role="dialog" aria-modal="true" aria-labelledby="curveModalTitle">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="curveModalTitle">Learning Progression</h3>
+          <p class="modal-sub">How SupportMind improves from Interaction #1 to #20</p>
+        </div>
+        <button class="icon-close" data-close="curveModal" aria-label="Close learning curve">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="curveBody">
+        <div class="empty-state">Loading progression…</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>
