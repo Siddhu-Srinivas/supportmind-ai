@@ -101,10 +101,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .app-shell {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg);
   padding: 8px;
   gap: 8px;
+  position: relative;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(2px);
+  z-index: 45;
 }
 
 /* Left ChatGPT-Style Curved Sidebar */
@@ -664,6 +674,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   line-height: 1.65;
   color: var(--text);
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .agent-prose p { margin: 0 0 10px; }
 .agent-prose p:last-child { margin-bottom: 0; }
@@ -711,9 +722,44 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
 /* Bottom Floating Pill Composer */
 .composer-dock {
-  padding: 4px 20px 14px;
+  padding: 4px 20px max(14px, env(safe-area-inset-bottom));
   background: linear-gradient(to top, var(--bg) 78%, transparent);
   flex-shrink: 0;
+}
+
+.mobile-menu-wrap {
+  position: relative;
+  display: none;
+}
+.mobile-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 190px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mobile-menu-item {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 9px 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mobile-menu-item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 
 .quick-replies {
@@ -1019,9 +1065,81 @@ mark.used-phrase { background: rgba(34, 197, 94, 0.16); color: #86efac; padding:
   z-index: 80;
 }
 
-@media (max-width: 900px) {
+/* Tablet & Small Laptop (<= 1120px): right inspector overlays cleanly */
+@media (max-width: 1120px) {
+  .inspector:not(.collapsed) {
+    position: fixed;
+    inset: 8px 8px 8px auto;
+    width: min(360px, calc(100vw - 16px));
+    z-index: 55;
+    box-shadow: -16px 0 44px rgba(0, 0, 0, 0.75);
+  }
+}
+
+/* Tablet Portrait & Small Screens (<= 960px) */
+@media (max-width: 960px) {
   .active-meta, .active-sep { display: none; }
   .topbar-nav { display: none; }
   .topbar-divider { display: none; }
+  .mobile-menu-wrap { display: block; }
+  .curve-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Mobile Phones (<= 768px) */
+@media (max-width: 768px) {
+  .app-shell {
+    padding: 4px;
+    gap: 4px;
+  }
+  .sidebar {
+    position: fixed;
+    inset: 8px auto 8px 8px;
+    width: min(286px, 84vw);
+    z-index: 55;
+    box-shadow: 16px 0 44px rgba(0, 0, 0, 0.75);
+  }
+  .sidebar.collapsed {
+    display: none;
+  }
+  .topbar {
+    height: 48px;
+    padding: 0 8px 0 10px;
+    border-radius: 14px;
+    gap: 6px;
+  }
+  .topbar-left { gap: 6px; }
+  .active-name { font-size: 13.5px; }
+  .switch-label { display: none; }
+  .memory-switch { padding: 4px 6px; }
+  .drawer-label { display: none; }
+  .btn-drawer-toggle { padding: 6px 8px; }
+  .chat-scroll { padding: 14px 10px 20px; }
+  .chat-thread { gap: 18px; }
+  .msg-row.customer .msg-bubble {
+    max-width: 88%;
+    font-size: 14px;
+    padding: 10px 14px;
+  }
+  .agent-prose { font-size: 14px; }
+  .composer-dock { padding: 4px 8px max(10px, env(safe-area-inset-bottom)); }
+  .quick-replies {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .quick-replies::-webkit-scrollbar { display: none; }
+  .quick-chip { flex-shrink: 0; }
+  .composer-pill { padding: 8px 8px 8px 14px; }
+  .composer-pill textarea { font-size: 16px; }
+  .composer-footnote { font-size: 10px; }
   .compare-grid, .curve-grid { grid-template-columns: 1fr; }
+  .modal-backdrop { padding: 10px; }
+  .modal { max-height: 92dvh; border-radius: 12px; }
+  .modal-body { padding: 14px; }
+}
+
+@media (max-width: 520px) {
+  .compare-input-row { flex-direction: column; }
+  .empty-hero h1 { font-size: 19px; }
 }

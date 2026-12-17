@@ -22,9 +22,12 @@ const state = {
 const els = {
   bootSplash: document.getElementById("bootSplash"),
   bootStatusText: document.getElementById("bootStatusText"),
+  drawerBackdrop: document.getElementById("drawerBackdrop"),
   sidebar: document.getElementById("sidebar"),
   sidebarToggleBtn: document.getElementById("sidebarToggleBtn"),
   closeSidebarBtn: document.getElementById("closeSidebarBtn"),
+  mobileMenuBtn: document.getElementById("mobileMenuBtn"),
+  mobileMenu: document.getElementById("mobileMenu"),
   systemStatusPill: document.getElementById("systemStatusPill"),
   systemStatusText: document.getElementById("systemStatusText"),
   customerList: document.getElementById("customerList"),
@@ -130,12 +133,26 @@ function sentimentPill(score) {
   return `<span class="pill success">Calm ${score}/5</span>`;
 }
 
+function isPhoneViewport() {
+  return window.innerWidth <= 768;
+}
+
+function syncBackdrop() {
+  const show =
+    (isPhoneViewport() && state.sidebarOpen) ||
+    (window.innerWidth <= 1120 && state.drawerOpen);
+  if (els.drawerBackdrop) {
+    els.drawerBackdrop.classList.toggle("hidden", !show);
+  }
+}
+
 function setSidebarOpen(open) {
   state.sidebarOpen = open;
   els.sidebar.classList.toggle("collapsed", !open);
   els.sidebarToggleBtn.setAttribute("aria-expanded", String(open));
   els.closeSidebarBtn.setAttribute("aria-expanded", String(open));
-  els.sidebarToggleBtn.classList.toggle("hidden", open);
+  els.sidebarToggleBtn.classList.toggle("hidden", open && !isPhoneViewport());
+  syncBackdrop();
 }
 
 function setDrawerOpen(open) {
@@ -143,6 +160,7 @@ function setDrawerOpen(open) {
   els.inspectorDrawer.classList.toggle("collapsed", !open);
   els.drawerToggleBtn.classList.toggle("active", open);
   els.drawerToggleBtn.setAttribute("aria-expanded", String(open));
+  syncBackdrop();
 }
 
 async function apiFetch(url, options = {}, customerIdOverride = undefined) {
@@ -228,7 +246,7 @@ function renderCustomerList() {
 
   els.customerList.querySelectorAll(".customer-item").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (window.innerWidth <= 900) setSidebarOpen(false);
+      if (isPhoneViewport()) setSidebarOpen(false);
       selectCustomer(btn.dataset.id);
     });
   });
@@ -834,8 +852,40 @@ function setMemoryEnabled(enabled) {
 // Event Listeners
 els.sidebarToggleBtn.addEventListener("click", () => setSidebarOpen(!state.sidebarOpen));
 els.closeSidebarBtn.addEventListener("click", () => setSidebarOpen(!state.sidebarOpen));
+if (els.drawerBackdrop) {
+  els.drawerBackdrop.addEventListener("click", () => {
+    if (isPhoneViewport() && state.sidebarOpen) setSidebarOpen(false);
+    if (window.innerWidth <= 1120 && state.drawerOpen) setDrawerOpen(false);
+  });
+}
+if (els.mobileMenuBtn && els.mobileMenu) {
+  els.mobileMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isHidden = els.mobileMenu.classList.toggle("hidden");
+    els.mobileMenuBtn.setAttribute("aria-expanded", String(!isHidden));
+  });
+  els.mobileMenu.querySelectorAll(".mobile-menu-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      els.mobileMenu.classList.add("hidden");
+      els.mobileMenuBtn.setAttribute("aria-expanded", "false");
+      const act = item.dataset.action;
+      if (act === "compare") openCompareModal();
+      else if (act === "handoff") openHandoffModal();
+      else if (act === "learning") openLearningCurveModal();
+      else if (act === "demo") runDemoStory();
+      else if (act === "reset") resetSession();
+    });
+  });
+  document.addEventListener("click", (e) => {
+    if (!els.mobileMenu.contains(e.target) && e.target !== els.mobileMenuBtn) {
+      els.mobileMenu.classList.add("hidden");
+      els.mobileMenuBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+}
 window.addEventListener("resize", () => {
-  els.sidebarToggleBtn.classList.toggle("hidden", state.sidebarOpen);
+  els.sidebarToggleBtn.classList.toggle("hidden", state.sidebarOpen && !isPhoneViewport());
+  syncBackdrop();
 });
 els.drawerToggleBtn.addEventListener("click", () => setDrawerOpen(!state.drawerOpen));
 els.closeDrawerBtn.addEventListener("click", () => setDrawerOpen(false));
@@ -910,7 +960,7 @@ window.addEventListener("keydown", (e) => {
 
 // Boot
 (async function init() {
-  setSidebarOpen(window.innerWidth > 900);
+  setSidebarOpen(!isPhoneViewport());
   try {
     if (els.bootStatusText) els.bootStatusText.textContent = "Connecting to Hindsight & Groq…";
     await loadHealth();
