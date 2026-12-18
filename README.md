@@ -1,8 +1,8 @@
 # SupportMind — The Support Agent That Remembers
 
-**HackwithHyderabad 3.0** | Theme: *AI Agents That Learn Using Hindsight*
+*
 
-SupportMind is a memory-native customer support agent built for **CloudLedger** (a fictional SaaS invoicing and billing platform). Unlike stateless chatbots that force customers to repeat their story and endure the same failed troubleshooting steps, SupportMind uses **Hindsight** (`hindsight-client`) and **Groq** (`openai/gpt-oss-120b` + `qwen/qwen3-32b`) to remember each customer's integrations, failed vs. working fixes, frustration trajectory, and preferences—and learns anonymized solutions across customers.
+SupportMind is a memory-native customer support agent built for CloudLedger (a fictional SaaS invoicing and billing platform). Unlike stateless chatbots that force customers to repeat their story and endure the same failed troubleshooting steps, SupportMind uses **Hindsight** (`hindsight-client`) and Groq (`openai/gpt-oss-120b` + `qwen/qwen3-32b`) to remember each customer's integrations, failed vs. working fixes, frustration trajectory, and preferences—and learns anonymized solutions across customers.
 
 ---
 
