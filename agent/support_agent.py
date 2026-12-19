@@ -301,6 +301,11 @@ class SupportAgent:
                 facts=facts,
             )
 
+        memory_status = (
+            "disabled"
+            if not memory_enabled
+            else ("degraded" if (memory_bundle and memory_bundle.memory_status == "degraded") or (retain_after_turn and not retained_items and self.memory.health_status == "degraded") else "ok")
+        )
         return AgentTurnResult(
             reply=reply,
             customer_id=customer.customer_id,
@@ -315,7 +320,7 @@ class SupportAgent:
             avoided_fixes=policy.avoid_fixes,
             preferred_fixes=policy.preferred_fixes,
             suggested_quick_replies=policy.suggested_quick_replies,
-            memory_status=memory_bundle.memory_status if memory_bundle else "disabled",
+            memory_status=memory_status,
             backend_mode=memory_bundle.backend_mode if memory_bundle else self.memory.backend_mode,
         )
 
@@ -431,6 +436,11 @@ class SupportAgent:
                 facts=facts,
             )
 
+        stream_memory_status = (
+            "disabled"
+            if not memory_enabled
+            else ("degraded" if (memory_bundle and memory_bundle.memory_status == "degraded") or (not retained_items and self.memory.health_status == "degraded") else "ok")
+        )
         result = AgentTurnResult(
             reply=full_reply,
             customer_id=customer.customer_id,
@@ -445,7 +455,7 @@ class SupportAgent:
             avoided_fixes=policy.avoid_fixes,
             preferred_fixes=policy.preferred_fixes,
             suggested_quick_replies=policy.suggested_quick_replies,
-            memory_status=memory_bundle.memory_status if memory_bundle else "disabled",
+            memory_status=stream_memory_status,
             backend_mode=memory_bundle.backend_mode if memory_bundle else self.memory.backend_mode,
         )
         yield {"event": "done", "data": result.model_dump()}

@@ -7,13 +7,13 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
-from backend.config import GLOBAL_SOLUTIONS_BANK_ID, customer_bank_id
+from backend.config import GLOBAL_SOLUTIONS_BANK_ID, Settings, customer_bank_id
 from memory.hindsight_wrapper import (
     MemoryBackendError,
     MemoryBackendProtocol,
     create_memory_backend,
 )
-from memory.pii import redact_pii
+from memory.pii import contains_pii, redact_pii
 from memory.schemas import (
     CustomerProfile,
     ExtractedFact,
@@ -96,14 +96,23 @@ def extract_fix_signals(memories: list[MemoryItem]) -> tuple[list[str], list[str
 class MemoryService:
     """Domain-level memory orchestrator with strict customer isolation and PII redaction."""
 
-    def __init__(self, backend: MemoryBackendProtocol | None = None) -> None:
-        self.backend = backend or create_memory_backend()
+    def __init__(
+        self,
+        backend: MemoryBackendProtocol | None = None,
+        settings: Settings | None = None,
+    ) -> None:
+        self.backend = backend or create_memory_backend(settings)
         self._reflection_cache: dict[str, str] = {}
         self._turn_counter: dict[str, int] = {}
+        self._health_status: str = "ok"
 
     @property
     def backend_mode(self) -> str:
         return getattr(self.backend, "mode", "local_fallback")
+
+    @property
+    def health_status(self) -> str:
+        return self._health_status
 
     async def ensure_customer_bank(self, customer: CustomerProfile) -> str:
         """Create/ensure the isolated Hindsight bank for a customer."""
@@ -158,7 +167,8 @@ class MemoryService:
                 source="personal",
             )
         except MemoryBackendError as exc:
-            logger.warning("Personal recall failed for %s: %s", customer_id, exc)
+            logger.error("Personal recall failed for %s: %s", customer_id, exc)
+            self._health_status = "degraded"
             degraded_reason = str(exc)
 
         try:
@@ -169,8 +179,12 @@ class MemoryService:
                 source="global",
             )
         except MemoryBackendError as exc:
-            logger.warning("Global recall failed: %s", exc)
+            logger.error("Global recall failed: %s", exc)
+            self._health_status = "degraded"
             degraded_reason = degraded_reason or str(exc)
+
+        if not degraded_reason:
+            self._health_status = "ok"
 
         if include_reflection and personal:
             try:
@@ -294,7 +308,13 @@ class MemoryService:
                 )
             )
         except MemoryBackendError as exc:
-            logger.warning("Retain failed for %s: %s", customer.customer_id, exc)
+            self._health_status = "degraded"
+            logger.error(
+                "CRITICAL: Memory retain failed for customer_id=%s backend=%s: %s",
+                customer.customer_id,
+                self.backend_mode,
+                exc,
+            )
 
         # Retain anonymized problem -> fix -> outcome to global bank when resolved and fix worked
         if (facts.resolved or facts.outcome == "worked") and facts.fix_attempted:
@@ -341,6 +361,17 @@ class MemoryService:
             f"Fix: {fix} -> Outcome: {outcome}."
         )
         anonymized = redact_pii(raw_entry, extra_terms=extra_terms)
+        anonymized_fix = redact_pii(fix, extra_terms=extra_terms)[:160]
+        if contains_pii(anonymized, extra_terms=extra_terms) or contains_pii(
+            anonymized_fix, extra_terms=extra_terms
+        ):
+            logger.error(
+                "Blocked global solution retain: PII/identifier detected after redaction "
+                "(integration=%s, area=%s).",
+                integration,
+                product_area,
+            )
+            return None
 
         try:
             await self.ensure_global_bank()
@@ -350,9 +381,9 @@ class MemoryService:
                 context="global_resolution",
                 timestamp=timestamp,
                 metadata={
-                    "product_area": product_area,
-                    "integration": integration,
-                    "fix_attempted": redact_pii(fix, extra_terms=extra_terms)[:160],
+                    "product_area": redact_pii(product_area, extra_terms=extra_terms)[:80],
+                    "integration": redact_pii(integration, extra_terms=extra_terms)[:80],
+                    "fix_attempted": anonymized_fix,
                     "outcome": outcome,
                     "anonymized": "true",
                 },
@@ -360,7 +391,8 @@ class MemoryService:
             )
             return anonymized
         except MemoryBackendError as exc:
-            logger.warning("Global retain failed: %s", exc)
+            self._health_status = "degraded"
+            logger.error("Global retain failed: %s", exc)
             return None
 
     async def refresh_reflection(self, customer_id: str) -> str | None:

@@ -22,6 +22,98 @@ _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 
 
+def _longest_tag_prefix_suffix(text_lower: str, tag: str) -> int:
+    """Return length of the longest suffix of ``text_lower`` that is a proper prefix of ``tag``."""
+    max_len = min(len(text_lower), len(tag) - 1)
+    for length in range(max_len, 0, -1):
+        if text_lower.endswith(tag[:length]):
+            return length
+    return 0
+
+
+class ThinkTagStreamFilter:
+    """Buffered streaming parser that strips ``<think>...</think>`` blocks across chunk boundaries."""
+
+    OPEN_TAG = "<think>"
+    CLOSE_TAG = "</think>"
+
+    def __init__(self) -> None:
+        self._buffer = ""
+        self._in_think = False
+        self._emitted_any = False
+
+    def feed(self, chunk: str) -> str:
+        """Consume one streamed chunk and return safe text ready to emit to users."""
+        if not chunk:
+            return ""
+
+        self._buffer += chunk
+        out_parts: list[str] = []
+
+        while self._buffer:
+            lower = self._buffer.lower()
+            if not self._in_think:
+                open_idx = lower.find(self.OPEN_TAG)
+                if open_idx != -1:
+                    if open_idx > 0:
+                        safe = self._buffer[:open_idx]
+                        out_parts.append(safe)
+                        self._emitted_any = True
+                    self._buffer = self._buffer[open_idx + len(self.OPEN_TAG) :]
+                    self._in_think = True
+                    continue
+
+                hold_len = _longest_tag_prefix_suffix(lower, self.OPEN_TAG)
+                emit_end = len(self._buffer) - hold_len
+                if emit_end > 0:
+                    safe = self._buffer[:emit_end]
+                    if not self._emitted_any:
+                        safe = safe.lstrip()
+                    if safe:
+                        out_parts.append(safe)
+                        self._emitted_any = True
+                self._buffer = self._buffer[emit_end:]
+                break
+
+            close_idx = lower.find(self.CLOSE_TAG)
+            if close_idx != -1:
+                self._buffer = self._buffer[close_idx + len(self.CLOSE_TAG) :]
+                self._in_think = False
+                if not self._emitted_any:
+                    self._buffer = self._buffer.lstrip()
+                continue
+
+            # Keep only a possible partial closing tag tail while discarding reasoning text
+            hold_len = _longest_tag_prefix_suffix(lower, self.CLOSE_TAG)
+            self._buffer = self._buffer[len(self._buffer) - hold_len :] if hold_len else ""
+            break
+
+        return "".join(out_parts)
+
+    def flush(self) -> str:
+        """Finalize stream safely: drop unclosed reasoning or partial opening tag prefixes."""
+        if self._in_think:
+            self._buffer = ""
+            return ""
+
+        remainder = self._buffer
+        self._buffer = ""
+        if not remainder:
+            return ""
+
+        # Drop trailing incomplete `<think` fragment at stream EOF
+        lower = remainder.lower()
+        if self.OPEN_TAG.startswith(lower):
+            return ""
+        hold_len = _longest_tag_prefix_suffix(lower, self.OPEN_TAG)
+        safe = remainder[: len(remainder) - hold_len] if hold_len else remainder
+        if not self._emitted_any:
+            safe = safe.lstrip()
+        if safe:
+            self._emitted_any = True
+        return safe
+
+
 def repair_and_parse_json(raw_text: str) -> dict[str, Any]:
     """Extract and repair JSON from messy LLM output (code fences, <think> tags, trailing commas).
 
@@ -243,19 +335,17 @@ class GroqLLMClient:
                     max_tokens=max_tokens,
                     stream=True,
                 )
-                in_think = False
+                tag_filter = ThinkTagStreamFilter()
                 async for chunk in stream:
                     delta = chunk.choices[0].delta.content or ""
                     if not delta:
                         continue
-                    if "<think>" in delta:
-                        in_think = True
-                        continue
-                    if "</think>" in delta:
-                        in_think = False
-                        continue
-                    if not in_think:
-                        yield delta, model
+                    safe_text = tag_filter.feed(delta)
+                    if safe_text:
+                        yield safe_text, model
+                tail = tag_filter.flush()
+                if tail:
+                    yield tail, model
                 return
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Streaming failed on %s: %s", model, exc)

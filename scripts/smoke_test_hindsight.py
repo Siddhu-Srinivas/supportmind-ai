@@ -8,6 +8,7 @@ with --offline so CI/sandbox environments can verify client wiring.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 import sys
 
@@ -64,7 +65,7 @@ def run_offline_contract_check() -> None:
     for method in ("create_bank", "acreate_bank", "retain", "aretain", "recall", "arecall", "reflect", "areflect", "list_memories", "alist_memories"):
         assert hasattr(client, method), f"Missing expected method: {method}"
     print("[smoke] Offline contract check passed: all Hindsight methods verified on hindsight-client.")
-    client.close()
+    asyncio.run(client.aclose())
 
 
 def main() -> int:

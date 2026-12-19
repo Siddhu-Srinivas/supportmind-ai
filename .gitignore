@@ -20,8 +20,9 @@ build/
 frontend/node_modules/
 frontend/dist/
 
-# Runtime local fallback store & logs
+# Runtime local fallback store, SQLite DB & logs
 data/local_memory_store.json
+data/*.db*
 *.log
 .DS_Store
 Thumbs.db
