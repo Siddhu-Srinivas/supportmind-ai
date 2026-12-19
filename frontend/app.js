@@ -2156,12 +2156,17 @@ document.getElementById("createTicketForm")?.addEventListener("submit", async (e
   const initialView = VIEW_META[initialHash] ? initialHash : "overview";
   setSidebarOpen(!isPhoneViewport());
   setActiveView(initialView, false);
+
+  const hideSplash = () => {
+    if (els.bootSplash) els.bootSplash.classList.add("done");
+  };
+  const splashTimer = setTimeout(hideSplash, 2000);
+
   try {
     if (els.bootStatusText) els.bootStatusText.textContent = "Connecting to Hindsight & Groq…";
-    await loadHealth();
-    if (els.bootStatusText) els.bootStatusText.textContent = "Loading customer memory banks…";
-    await loadCustomers();
+    await Promise.allSettled([loadHealth(), loadCustomers()]);
   } finally {
-    if (els.bootSplash) els.bootSplash.classList.add("done");
+    clearTimeout(splashTimer);
+    hideSplash();
   }
 })();
