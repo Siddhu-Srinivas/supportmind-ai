@@ -107,6 +107,118 @@ class TicketRecord(BaseModel):
     promises_made: list[str] = Field(default_factory=list)
 
 
+TicketStatus = Literal["open", "in_progress", "pending", "resolved", "closed"]
+TicketPriority = Literal["low", "medium", "high", "critical"]
+
+
+class TicketEvent(BaseModel):
+    """Append-only audit trail entry for a ticket mutation."""
+
+    event_id: str
+    ticket_id: str
+    customer_id: str
+    actor_type: Literal["customer", "agent", "system"] = "system"
+    actor_id: str = "supportmind"
+    event_type: str
+    old_value: dict[str, str | int | None] | None = None
+    new_value: dict[str, str | int | None] | None = None
+    created_at: str
+
+
+class Ticket(BaseModel):
+    """Persistent smart support ticket stored in SQLite."""
+
+    ticket_id: str
+    customer_id: str
+    session_id: str | None = None
+    subject: str
+    description: str
+    issue_category: str = "general_support"
+    product_area: str = "general"
+    integration: str = "none"
+    error_code: str | None = None
+    status: TicketStatus = "open"
+    priority: TicketPriority = "medium"
+    outcome: Literal["worked", "failed", "unknown"] = "unknown"
+    sentiment_score: int = Field(default=3, ge=1, le=5)
+    assignee_id: str | None = None
+    ai_summary: str | None = None
+    fix_attempted: str = ""
+    sla_due_at: str | None = None
+    sla_breached: bool = False
+    first_response_at: str | None = None
+    resolved_at: str | None = None
+    version: int = 1
+    created_at: str
+    updated_at: str
+
+
+class SimilarItem(BaseModel):
+    """Semantically/lexically similar historical ticket or Hindsight memory."""
+
+    id: str
+    source: Literal["ticket", "personal_memory", "global_memory"]
+    title: str
+    integration: str = "none"
+    error_code: str | None = None
+    fix_attempted: str = ""
+    outcome: Literal["worked", "failed", "unknown"] = "unknown"
+    score: float = 0.0
+    occurred_at: str | None = None
+
+
+class ResolutionRecommendation(BaseModel):
+    """Evidence-backed troubleshooting recommendation distinguishing proven vs avoided fixes."""
+
+    fix: str
+    status: Literal["proven", "avoid", "unverified"]
+    confidence: Literal["high", "medium", "low"]
+    worked_count: int = 0
+    failed_count: int = 0
+    source_refs: list[str] = Field(default_factory=list)
+    rationale: str
+
+
+class RootCauseCluster(BaseModel):
+    """Deterministic pattern cluster across recurring tickets with evidence-based hypothesis."""
+
+    cluster_key: str
+    integration: str
+    error_code: str | None = None
+    issue_category: str
+    ticket_count: int
+    open_count: int
+    failed_count: int
+    avg_sentiment: float
+    ticket_ids: list[str] = Field(default_factory=list)
+    hypothesis: str
+    status: Literal["hypothesis"] = "hypothesis"
+
+
+class EscalationRisk(BaseModel):
+    """Transparent 0-100 escalation risk score kept distinct from actual escalation history."""
+
+    ticket_id: str
+    risk_score: int = Field(ge=0, le=100)
+    risk_level: Literal["low", "medium", "high", "critical"]
+    factors: list[str] = Field(default_factory=list)
+    actual_escalated: bool = False
+    recommendation: str
+
+
+class CopilotBrief(BaseModel):
+    """Advisory-only AI Support Copilot payload for an active ticket."""
+
+    ticket_id: str
+    advisory_only: bool = True
+    issue_summary: str
+    similar_items: list[SimilarItem] = Field(default_factory=list)
+    recommendations: list[ResolutionRecommendation] = Field(default_factory=list)
+    draft_reply: str
+    escalation_risk: EscalationRisk
+    model_used: str = "rule-based-fallback"
+
+
 class HandoffBrief(BaseModel):
     """One-click memory-backed summary for a human support specialist."""
 

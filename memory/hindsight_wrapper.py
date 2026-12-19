@@ -10,13 +10,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
-
-from hindsight_client import Hindsight
 
 from backend.config import DATA_DIR, Settings, get_settings
 from memory.schemas import MemoryItem
@@ -78,6 +77,14 @@ class HindsightCloudBackend:
     mode = "hindsight_cloud"
 
     def __init__(self, settings: Settings) -> None:
+        try:
+            from hindsight_client import Hindsight
+        except ImportError as exc:
+            raise RuntimeError(
+                "HINDSIGHT_API_KEY is configured, but 'hindsight-client' is not installed. "
+                "Install it with `pip install hindsight-client>=1.3.2`."
+            ) from exc
+
         self._settings = settings
         self._timeout = settings.hindsight_timeout_seconds
         self._client = Hindsight(
@@ -279,9 +286,11 @@ class LocalMemoryBackend:
 
     def _save(self) -> None:
         self._store_path.parent.mkdir(parents=True, exist_ok=True)
-        self._store_path.write_text(
+        tmp_path = self._store_path.with_suffix(f"{self._store_path.suffix}.tmp")
+        tmp_path.write_text(
             json.dumps(self._data, indent=2, ensure_ascii=False), encoding="utf-8"
         )
+        os.replace(tmp_path, self._store_path)
 
     async def ensure_bank(self, bank_id: str, name: str, mission: str) -> None:
         async with self._lock:
@@ -468,13 +477,21 @@ class LocalMemoryBackend:
 
 
 def create_memory_backend(settings: Settings | None = None) -> MemoryBackendProtocol:
-    """Instantiate HindsightCloudBackend when API key is configured, else LocalMemoryBackend."""
+    """Instantiate HindsightCloudBackend when API key is configured, else LocalMemoryBackend in non-prod."""
     cfg = settings or get_settings()
     if cfg.has_hindsight_credentials:
-        logger.info("Using Hindsight Cloud backend at %s", cfg.hindsight_base_url)
+        logger.info("Using durable Hindsight Cloud backend at %s", cfg.hindsight_base_url)
         return HindsightCloudBackend(cfg)
+    if cfg.is_production and not cfg.allow_local_memory_fallback:
+        raise RuntimeError(
+            "Refusing to start with ephemeral LocalMemoryBackend in production. "
+            "Configure HINDSIGHT_API_KEY and HINDSIGHT_BASE_URL for durable persistence "
+            "(or set ALLOW_LOCAL_MEMORY_FALLBACK=true only for non-critical testing)."
+        )
     logger.warning(
-        "HINDSIGHT_API_KEY not configured; using LocalMemoryBackend fallback at %s",
+        "HINDSIGHT_API_KEY not configured; using LocalMemoryBackend fallback at %s "
+        "(env=%s, durable=false)",
         DATA_DIR / "local_memory_store.json",
+        cfg.app_env,
     )
     return LocalMemoryBackend()

@@ -29,9 +29,13 @@ def create_app(container: AppContainer | None = None) -> FastAPI:
         app_container = container or AppContainer(settings=settings)
         app.state.container = app_container
         logger.info(
-            "SupportMind starting | memory_backend=%s | groq_configured=%s | customers=%d",
+            "SupportMind starting | env=%s | memory_backend=%s | durable_memory=%s | "
+            "groq_configured=%s | session_secret_configured=%s | customers=%d",
+            app_container.settings.app_env,
             app_container.memory.backend_mode,
+            app_container.memory.backend_mode == "hindsight_cloud",
             app_container.llm.is_configured,
+            app_container.settings.has_valid_session_secret,
             len(app_container.registry.list_customers()),
         )
         try:

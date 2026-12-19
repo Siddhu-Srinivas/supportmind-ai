@@ -62,6 +62,19 @@ class SecretRedactingFilter(logging.Filter):
         return True
 
 
+INSECURE_SESSION_SECRETS = frozenset(
+    {
+        "",
+        "secret",
+        "default",
+        "changeme",
+        "change-me",
+        "your_session_secret_here",
+        "supportmind-local-dev-secret",
+    }
+)
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime configuration loaded from environment variables."""
@@ -80,6 +93,28 @@ class Settings:
     )
     groq_fallback_model: str = field(
         default_factory=lambda: os.getenv("GROQ_FALLBACK_MODEL", "qwen/qwen3-32b").strip()
+    )
+    session_secret: str = field(default_factory=lambda: os.getenv("SESSION_SECRET", "").strip())
+    session_ttl_seconds: int = field(
+        default_factory=lambda: int(os.getenv("SESSION_TTL_SECONDS", "3600"))
+    )
+    tickets_db_path: str = field(
+        default_factory=lambda: os.getenv(
+            "TICKETS_DB_PATH", str(DATA_DIR / "supportmind_tickets.db")
+        ).strip()
+    )
+    allow_local_memory_fallback: bool = field(
+        default_factory=lambda: os.getenv("ALLOW_LOCAL_MEMORY_FALLBACK", "false").strip().lower()
+        in {"1", "true", "yes"}
+    )
+    demo_mode: bool = field(
+        default_factory=lambda: os.getenv(
+            "DEMO_MODE",
+            "false" if os.getenv("APP_ENV", "development").strip().lower() in {"production", "prod"} else "true",
+        )
+        .strip()
+        .lower()
+        in {"1", "true", "yes"}
     )
     app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development").strip())
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").strip())
@@ -101,6 +136,10 @@ class Settings:
     )
 
     @property
+    def is_production(self) -> bool:
+        return self.app_env.lower() in {"production", "prod"} or bool(os.getenv("VERCEL"))
+
+    @property
     def has_hindsight_credentials(self) -> bool:
         return bool(
             self.hindsight_api_key
@@ -110,6 +149,40 @@ class Settings:
     @property
     def has_groq_credentials(self) -> bool:
         return bool(self.groq_api_key and self.groq_api_key != "your_groq_api_key_here")
+
+    @property
+    def has_valid_session_secret(self) -> bool:
+        secret = self.session_secret
+        if not secret or secret.lower() in INSECURE_SESSION_SECRETS:
+            return False
+        if len(secret) < 32:
+            return False
+        if secret == self.hindsight_api_key or secret == self.groq_api_key:
+            return False
+        return True
+
+    def validate_security(self) -> None:
+        """Fail fast on insecure secret or persistence configuration in production."""
+        if self.session_ttl_seconds <= 0:
+            raise RuntimeError("SESSION_TTL_SECONDS must be a positive integer.")
+        if self.session_secret and (
+            self.session_secret == self.hindsight_api_key
+            or self.session_secret == self.groq_api_key
+        ):
+            raise RuntimeError(
+                "SESSION_SECRET must be a dedicated secret and must not reuse API keys."
+            )
+        if self.is_production:
+            if not self.has_valid_session_secret:
+                raise RuntimeError(
+                    "Production startup blocked: SESSION_SECRET must be set to a dedicated "
+                    "non-default random value of at least 32 characters."
+                )
+            if not self.has_hindsight_credentials and not self.allow_local_memory_fallback:
+                raise RuntimeError(
+                    "Production startup blocked: HINDSIGHT_API_KEY is required for durable "
+                    "memory persistence (local JSON fallback is disabled in production)."
+                )
 
 
 @lru_cache(maxsize=1)
@@ -130,6 +203,8 @@ def configure_logging(level: str = "INFO") -> None:
     else:
         root_logger.setLevel(getattr(logging, level.upper(), logging.INFO))
 
-    redactor = SecretRedactingFilter([settings.hindsight_api_key, settings.groq_api_key])
+    redactor = SecretRedactingFilter(
+        [settings.hindsight_api_key, settings.groq_api_key, settings.session_secret]
+    )
     for handler in root_logger.handlers:
         handler.addFilter(redactor)

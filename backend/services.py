@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import os
+import logging
+import secrets
 import time
-import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,9 +16,12 @@ from fastapi import HTTPException, status
 
 from agent.llm import GroqLLMClient
 from agent.support_agent import SupportAgent
-from backend.config import DATA_DIR, Settings, get_settings
+from backend.config import DATA_DIR, INSECURE_SESSION_SECRETS, Settings, get_settings
+from backend.ticket_store import TicketStore
 from memory.memory_service import MemoryService
 from memory.schemas import ChatTurn, CustomerProfile, TicketRecord
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -27,6 +30,7 @@ class SessionState:
 
     session_id: str
     customer_id: str
+    expires_at: int
     history: list[ChatTurn] = field(default_factory=list)
     created_at: float = field(default_factory=time.time)
 
@@ -106,59 +110,113 @@ class AppContainer:
         memory_service: MemoryService | None = None,
         llm_client: GroqLLMClient | None = None,
         registry: CustomerRegistry | None = None,
+        ticket_store: TicketStore | None = None,
     ) -> None:
         self.settings = settings or get_settings()
-        self.memory = memory_service or MemoryService()
+        self.settings.validate_security()
+        self._signing_key = self._init_session_signing_key()
+        self.memory = memory_service or MemoryService(settings=self.settings)
         self.llm = llm_client or GroqLLMClient(self.settings)
         self.agent = SupportAgent(self.memory, self.llm)
         self.registry = registry or CustomerRegistry()
+        self.tickets = ticket_store or TicketStore(db_path=self.settings.tickets_db_path)
         self.rate_limiter = SlidingWindowRateLimiter(self.settings.rate_limit_per_minute)
         self.sessions: dict[str, SessionState] = {}
 
-    def _session_signing_key(self) -> bytes:
-        seed = (
-            os.getenv("SESSION_SECRET")
-            or self.settings.hindsight_api_key
-            or self.settings.groq_api_key
-            or "supportmind-local-dev-secret"
-        )
-        return hashlib.sha256(seed.encode("utf-8")).digest()
+    def _init_session_signing_key(self) -> bytes:
+        secret = self.settings.session_secret
+        if secret:
+            if secret.lower() in INSECURE_SESSION_SECRETS:
+                raise RuntimeError("Insecure SESSION_SECRET rejected.")
+            if (
+                secret == self.settings.hindsight_api_key
+                or secret == self.settings.groq_api_key
+            ):
+                raise RuntimeError("SESSION_SECRET must not reuse API keys.")
+            if self.settings.is_production and len(secret) < 32:
+                raise RuntimeError("SESSION_SECRET must be at least 32 characters in production.")
+            return hashlib.sha256(secret.encode("utf-8")).digest()
 
-    def _sign_session(self, nonce: str, customer_id: str) -> str:
-        payload = f"{nonce}.{customer_id}".encode()
-        return hmac.new(self._session_signing_key(), payload, hashlib.sha256).hexdigest()[:16]
+        if self.settings.is_production:
+            raise RuntimeError("SESSION_SECRET is required in production.")
+
+        logger.warning(
+            "SESSION_SECRET is not set; using ephemeral in-process signing key for %s mode. "
+            "Sessions will be invalidated on restart.",
+            self.settings.app_env,
+        )
+        return secrets.token_bytes(32)
+
+    def _sign_session(self, nonce: str, customer_id: str, expires_at: int) -> str:
+        payload = f"{nonce}.{customer_id}.{expires_at}".encode()
+        return hmac.new(self._signing_key, payload, hashlib.sha256).hexdigest()[:32]
+
+    @staticmethod
+    def _unauthorized(detail: str) -> HTTPException:
+        return HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=detail,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     def create_session(self, customer_id: str) -> SessionState:
         self.registry.get_customer(customer_id)
-        nonce = uuid.uuid4().hex[:10]
-        sig = self._sign_session(nonce, customer_id)
-        session_id = f"{nonce}.{customer_id}.{sig}"
-        session = SessionState(session_id=session_id, customer_id=customer_id)
+        nonce = secrets.token_hex(8)
+        expires_at = int(time.time()) + self.settings.session_ttl_seconds
+        sig = self._sign_session(nonce, customer_id, expires_at)
+        session_id = f"{nonce}.{customer_id}.{expires_at}.{sig}"
+        session = SessionState(
+            session_id=session_id,
+            customer_id=customer_id,
+            expires_at=expires_at,
+        )
         self.sessions[session_id] = session
         return session
 
     def get_isolated_session(
         self,
-        session_id: str,
+        session_id: str | None,
         requested_customer_id: str | None = None,
     ) -> SessionState:
-        """Fetch session (or reconstruct from signed token) and reject cross-customer access with 403."""
+        """Verify signed session token (401 on missing/invalid/expired) and enforce customer binding (403)."""
+        if not session_id or not session_id.strip():
+            raise self._unauthorized("Authentication required: missing session token.")
+
+        parts = session_id.strip().split(".")
+        if len(parts) != 4:
+            raise self._unauthorized("Invalid session token format.")
+
+        nonce, embedded_cid, exp_raw, sig = parts
+        if not nonce or not embedded_cid or not sig:
+            raise self._unauthorized("Invalid session token format.")
+
+        try:
+            expires_at = int(exp_raw)
+        except ValueError as exc:
+            raise self._unauthorized("Invalid session token expiration.") from exc
+
+        expected_sig = self._sign_session(nonce, embedded_cid, expires_at)
+        if not hmac.compare_digest(sig, expected_sig):
+            raise self._unauthorized("Invalid session token signature.")
+
+        now = int(time.time())
+        if now >= expires_at:
+            self.sessions.pop(session_id, None)
+            raise self._unauthorized("Session expired. Please start a new support session.")
+
         session = self.sessions.get(session_id)
         if not session:
-            parts = session_id.split(".")
-            if len(parts) == 3:
-                nonce, embedded_cid, sig = parts
-                expected_sig = self._sign_session(nonce, embedded_cid)
-                if hmac.compare_digest(sig, expected_sig):
-                    self.registry.get_customer(embedded_cid)
-                    session = SessionState(session_id=session_id, customer_id=embedded_cid)
-                    self.sessions[session_id] = session
-
-        if not session:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Session not found. Please start a new support session.",
+            try:
+                self.registry.get_customer(embedded_cid)
+            except HTTPException as exc:
+                raise self._unauthorized("Session references an unknown customer.") from exc
+            session = SessionState(
+                session_id=session_id,
+                customer_id=embedded_cid,
+                expires_at=expires_at,
             )
+            self.sessions[session_id] = session
+
         if requested_customer_id and requested_customer_id != session.customer_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
